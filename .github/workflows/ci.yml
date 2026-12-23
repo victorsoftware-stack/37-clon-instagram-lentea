@@ -1,0 +1,147 @@
+name: Lentea CI/CD & OWASP Security Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  lint-and-typecheck:
+    name: 1. Lint & Type-Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  integration-tests:
+    name: 2. Integration & Security Unit Tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lentea
+          POSTGRES_PASSWORD: lentea_ci_password
+          POSTGRES_DB: lentea_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_test
+      DIRECT_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_test
+      STORAGE_PROVIDER: local
+      SESSION_SECRET: ci-test-session-secret-0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run test:integration
+
+  e2e-tests:
+    name: 3. Functional E2E & Anti-IDOR Tests (Playwright)
+    runs-on: ubuntu-latest
+    needs: [lint-and-typecheck, integration-tests]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lentea
+          POSTGRES_PASSWORD: lentea_ci_password
+          POSTGRES_DB: lentea_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_e2e
+      DIRECT_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_e2e
+      STORAGE_PROVIDER: local
+      SESSION_SECRET: ci-e2e-session-secret-0123456789abcdef0123456789abcdef
+      DISABLE_RATE_LIMIT: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm run build
+      - run: npm run test:e2e
+
+  security-scans:
+    name: 4. Security Audit, SAST (Semgrep) & OWASP ZAP Baseline
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: lentea
+          POSTGRES_PASSWORD: lentea_ci_password
+          POSTGRES_DB: lentea_sec
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_sec
+      DIRECT_URL: postgresql://lentea:lentea_ci_password@localhost:5432/lentea_sec
+      STORAGE_PROVIDER: local
+      SESSION_SECRET: ci-sec-session-secret-0123456789abcdef0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Dependency Vulnerability Audit
+        run: npm run security:audit
+      - name: Static Application Security Testing (Semgrep)
+        uses: semgrep/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: p/owasp-top-ten
+      - name: Build and start app for OWASP ZAP Baseline
+        run: |
+          npm run db:migrate
+          npm run db:seed
+          npm run build
+          nohup npm run start > /tmp/lentea.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/health; then break; fi
+            sleep 2
+          done
+      - name: OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        continue-on-error: true
+        with:
+          target: "http://127.0.0.1:3000"
+          fail_action: false

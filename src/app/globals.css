@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fafafa;
+  --surface: #ffffff;
+  --surface-muted: #f4f4f5;
+  --foreground: #09090b;
+  --muted-foreground: #71717a;
+  --border-subtle: #e4e4e7;
+  --accent-start: #f59e0b;
+  --accent-mid: #ec4899;
+  --accent-end: #8b5cf6;
+}
+
+.dark {
+  --background: #09090b;
+  --surface: #111113;
+  --surface-muted: #18181b;
+  --foreground: #fafafa;
+  --muted-foreground: #a1a1aa;
+  --border-subtle: #27272a;
 }
 
 @theme inline {
@@ -12,15 +30,96 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Subtle photographic ambient backdrop + viewfinder grid */
+.lentea-photo-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(ellipse 65% 45% at 15% 0%, rgba(245, 158, 11, 0.07), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 12%, rgba(236, 72, 153, 0.06), transparent 60%),
+    radial-gradient(ellipse 50% 45% at 50% 100%, rgba(139, 92, 246, 0.05), transparent 65%),
+    linear-gradient(to right, rgba(113, 113, 122, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(113, 113, 122, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+.dark .lentea-photo-bg {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 15% 0%, rgba(245, 158, 11, 0.08), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 12%, rgba(236, 72, 153, 0.07), transparent 60%),
+    radial-gradient(ellipse 50% 45% at 50% 100%, rgba(139, 92, 246, 0.06), transparent 65%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+}
+
+/* Instagram-style warm photographic gradient ring */
+.ig-story-ring {
+  background: linear-gradient(
+    45deg,
+    #f59e0b 0%,
+    #f97316 25%,
+    #ec4899 55%,
+    #a855f7 85%,
+    #6366f1 100%
+  );
+}
+
+.ig-brand-gradient {
+  background: linear-gradient(90deg, #f59e0b 0%, #ec4899 52%, #8b5cf6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes heart-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.animate-heart-burst {
+  animation: heart-burst 700ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-heart-burst {
+    animation: none;
+    opacity: 1;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal stories strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
