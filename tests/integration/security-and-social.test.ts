@@ -221,7 +221,7 @@ describe.skipIf(!hasDb)("PostgreSQL Integration: Auth, Social Graph, Privacy, Id
         .insert(posts)
         .values({
           authorId: author.id,
-          caption: `Post #${i} #TestCursor #Integration`,
+          caption: `Post ${i} #TestCursor #Integration`,
           createdAt: ts,
           updatedAt: ts,
         })
